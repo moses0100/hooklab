@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-let info; let rows = []; let selected = null; let record = null; let tab = 'body'; let loading = false; let demoBusy = false; let deleteBusy = false; let lastSignature = ''; let messageTimer;
+let info; let inboxes = []; let currentInbox = null; let rows = []; let selected = null; let record = null; let tab = 'body'; let loading = false; let demoBusy = false; let deleteBusy = false; let inboxBusy = false; let lastSignature = ''; let messageTimer;
 const time = value => new Date(value).toLocaleTimeString('th-TH', { hour12:false });
 function notify(text) { $('message').textContent=text; $('message').hidden=false; clearTimeout(messageTimer); messageTimer=setTimeout(()=>$('message').hidden=true,3500); }
 function fail(error) { $('error').textContent=error.message ?? 'เชื่อมต่อไม่ได้'; $('error').hidden=false; }
@@ -8,6 +8,26 @@ async function json(url,options) {
   const data=await response.json();
   if(!response.ok) throw new Error(data.error ?? 'โหลดข้อมูลไม่สำเร็จ');
   return data;
+}
+function renderInboxes() {
+  if(!currentInbox)return;
+  const fragment=document.createDocumentFragment();
+  for(const item of inboxes) {
+    const option=document.createElement('option');
+    option.value=item.id; option.textContent=item.name;
+    fragment.append(option);
+  }
+  $('inbox-select').replaceChildren(fragment);
+  $('inbox-select').value=currentInbox.id;
+  $('inbox-select').disabled=inboxBusy;
+  $('toggle-new-inbox').disabled=inboxBusy;
+  $('delete-inbox').hidden=inboxes.length<=1;
+  $('delete-inbox').disabled=inboxBusy;
+  $('capture-url').value=currentInbox.captureUrl;
+  $('copy-url').disabled=false;
+  $('response-status').value=String(currentInbox.responseStatus??200);
+  $('response-status').disabled=inboxBusy;
+  $('curl-example').textContent=`curl -X POST '${currentInbox.captureUrl}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"event":"hello","source":"n8n"}'`;
 }
 function renderList() {
   const search=$('search').value.trim().replace(/^#/,'').toLowerCase();
@@ -54,12 +74,24 @@ async function select(id) {
 async function refresh() {
   if(loading)return;loading=true;
   try {
-    if(!info){info=await json('/api/info');$('capture-url').value=info.captureUrl;$('copy-url').disabled=false;
-      $('response-status').value=String(info.responseStatus??200);$('response-status').disabled=false;
-      $('curl-example').textContent=`curl -X POST '${info.captureUrl}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"event":"hello","source":"n8n"}'`;
+    if(!info){
+      info=await json('/api/info');
+      inboxes=info.inboxes;
+      currentInbox=info.inbox;
+    }else{
+      const inboxState=await json('/api/inboxes');
+      inboxes=inboxState.inboxes;
+      const matched=currentInbox?inboxes.find(item=>item.id===currentInbox.id):null;
+      if(matched){currentInbox=matched;}
+      else{
+        currentInbox=inboxes.find(item=>item.id===inboxState.activeInboxId)??inboxes[0];
+        selected=null;record=null;lastSignature='';$('detail').hidden=true;$('welcome').hidden=false;
+        notify('inbox ที่เลือกไว้ถูกลบจากอีกแท็บแล้ว');
+      }
     }
-    const result=await json('/api/requests');rows=result.requests;
-    const signature=rows.map(row=>row.id).join(',');
+    renderInboxes();
+    const result=await json(`/api/requests?inbox=${encodeURIComponent(currentInbox.id)}`);rows=result.requests;
+    const signature=`${currentInbox.id}:${rows.map(row=>row.id).join(',')}`;
     if(signature!==lastSignature){lastSignature=signature;renderList();}
     if(selected!==null&&!rows.some(row=>row.id===selected)){const missingId=selected;selected=null;record=null;$('detail').hidden=true;$('welcome').hidden=false;renderList();notify(`รายการ #${missingId} ถูกลบหรือหลุดจากประวัติแล้ว`);}
     $('connection').textContent='พร้อมรับข้อมูล';$('connection').classList.remove('offline');$('send-demo').disabled=demoBusy;
@@ -82,13 +114,54 @@ async function deleteSelected() {
   }catch(error){fail(error);}
   finally{deleteBusy=false;$('delete-request').disabled=false;}
 }
-$('copy-url').addEventListener('click',()=>copy(info.captureUrl,'คัดลอก URL แล้ว'));
+$('copy-url').addEventListener('click',()=>currentInbox&&copy(currentInbox.captureUrl,'คัดลอก URL แล้ว'));
+$('inbox-select').addEventListener('change',async()=>{
+  const nextId=$('inbox-select').value;
+  const matched=inboxes.find(item=>item.id===nextId);
+  if(!matched)return;
+  inboxBusy=true;renderInboxes();$('error').hidden=true;
+  try{
+    const result=await json('/api/settings/active-inbox',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({inboxId:nextId})});
+    currentInbox=result.inbox;selected=null;record=null;lastSignature='';$('detail').hidden=true;$('welcome').hidden=false;
+    inboxBusy=false;await refresh();notify(`สลับเป็น inbox "${currentInbox.name}" แล้ว`);
+  }catch(error){inboxBusy=false;renderInboxes();fail(error);}
+});
+$('toggle-new-inbox').addEventListener('click',()=>{
+  const form=$('new-inbox-form');form.hidden=!form.hidden;
+  if(!form.hidden){$('new-inbox-name').focus();}else{$('new-inbox-name').value='';}
+});
+$('cancel-new-inbox').addEventListener('click',()=>{$('new-inbox-name').value='';$('new-inbox-form').hidden=true;});
+$('new-inbox-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const name=$('new-inbox-name').value.trim();
+  if(!name){$('new-inbox-name').focus();return;}
+  inboxBusy=true;renderInboxes();$('error').hidden=true;
+  try{
+    const created=await json('/api/inboxes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+    await json('/api/settings/active-inbox',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({inboxId:created.inbox.id})});
+    currentInbox=created.inbox;selected=null;record=null;lastSignature='';$('detail').hidden=true;$('welcome').hidden=false;
+    $('new-inbox-name').value='';$('new-inbox-form').hidden=true;
+    inboxBusy=false;await refresh();notify(`สร้าง inbox "${created.inbox.name}" แล้ว`);
+  }catch(error){inboxBusy=false;renderInboxes();fail(error);}
+});
+$('delete-inbox').addEventListener('click',async()=>{
+  if(!currentInbox||inboxes.length<=1||inboxBusy)return;
+  const target=currentInbox;
+  if(!window.confirm(`ลบ inbox "${target.name}" และประวัติทั้งหมดใน inbox นี้ใช่ไหม?`))return;
+  inboxBusy=true;renderInboxes();$('error').hidden=true;
+  try{
+    const result=await json(`/api/inboxes/${encodeURIComponent(target.id)}`,{method:'DELETE'});
+    currentInbox=inboxes.find(item=>item.id===result.activeInboxId)??null;
+    selected=null;record=null;lastSignature='';$('detail').hidden=true;$('welcome').hidden=false;
+    inboxBusy=false;await refresh();notify(`ลบ inbox "${target.name}" แล้ว`);
+  }catch(error){inboxBusy=false;renderInboxes();fail(error);}
+});
 $('response-status').addEventListener('change',async()=>{
-  if(!info)return;
+  if(!currentInbox)return;
   const nextStatus=Number($('response-status').value);
   $('response-status').disabled=true;$('error').hidden=true;
-  try{const result=await json('/api/settings/response-status',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:nextStatus})});info.responseStatus=result.responseStatus;notify(`ตั้งค่าสถานะตอบกลับเป็น ${result.responseStatus} แล้ว`);}
-  catch(error){$('response-status').value=String(info.responseStatus??200);fail(error);}
+  try{const result=await json('/api/settings/response-status',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:nextStatus,inboxId:currentInbox.id})});currentInbox.responseStatus=result.responseStatus;notify(`ตั้งค่าสถานะตอบกลับเป็น ${result.responseStatus} แล้ว`);}
+  catch(error){$('response-status').value=String(currentInbox.responseStatus??200);fail(error);}
   finally{$('response-status').disabled=false;}
 });
 $('copy-payload').addEventListener('click',()=>record&&copy(JSON.stringify(record[tab],null,2),'คัดลอกข้อมูลแล้ว'));
@@ -96,8 +169,8 @@ $('delete-request').addEventListener('click',()=>void deleteSelected());
 $('search').addEventListener('input',renderList);$('refresh').addEventListener('click',()=>{ $('error').hidden=true;void refresh(); });
 for(const button of document.querySelectorAll('[data-tab]'))button.addEventListener('click',()=>{tab=button.dataset.tab;renderPayload();});
 $('send-demo').addEventListener('click',async()=>{
-  if(!info||demoBusy)return;demoBusy=true;$('send-demo').disabled=true;$('send-demo').textContent='กำลังส่ง…';$('error').hidden=true;
-  try{const response=await fetch(info.captureUrl,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Api-Key':'demo-key-not-a-real-secret'},body:JSON.stringify({event:'order.created',source:'hooklab-demo',order:{id:'DEMO-001',total:399,currency:'THB'},customer:{name:'Demo User',access_token:'example-token'}})});const result=response.status===204?null:await response.json().catch(()=>null);await refresh();if(result?.id)await select(result.id);notify(`รับตัวอย่างแล้ว · HTTP ${response.status}${result?.id?` · request #${result.id}`:''}`);}
+  if(!currentInbox||demoBusy)return;demoBusy=true;$('send-demo').disabled=true;$('send-demo').textContent='กำลังส่ง…';$('error').hidden=true;
+  try{const response=await fetch(currentInbox.captureUrl,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Api-Key':'demo-key-not-a-real-secret'},body:JSON.stringify({event:'order.created',source:'hooklab-demo',order:{id:'DEMO-001',total:399,currency:'THB'},customer:{name:'Demo User',access_token:'example-token'}})});const result=response.status===204?null:await response.json().catch(()=>null);await refresh();if(result?.id)await select(result.id);notify(`รับตัวอย่างแล้ว · HTTP ${response.status}${result?.id?` · request #${result.id}`:''}`);}
   catch(error){fail(error);}finally{demoBusy=false;$('send-demo').disabled=false;$('send-demo').textContent='↗ ส่งตัวอย่าง';}
 });
 void refresh();setInterval(()=>{if(!document.hidden)void refresh();},2000);

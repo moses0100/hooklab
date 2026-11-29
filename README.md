@@ -52,13 +52,17 @@ npm start
 
 | Route | ใช้ทำอะไร |
 | --- | --- |
-| `GET /api/info` | URL inbox และขีดจำกัด |
-| `GET /api/requests` | ประวัติเรียงใหม่ก่อน |
+| `GET /api/info` | URL inbox ที่เลือก รายการ inbox และขีดจำกัด |
+| `GET /api/inboxes` | รายการ inbox ทั้งหมดและ inbox ที่ใช้งานอยู่ |
+| `POST /api/inboxes` | สร้าง inbox ใหม่แยกประวัติและสถานะตอบกลับ |
+| `DELETE /api/inboxes/:id` | ลบ inbox และประวัติภายใน (ต้องเหลืออย่างน้อย 1 inbox) |
+| `PUT /api/settings/active-inbox` | สลับและจดจำ inbox ที่กำลังดู |
+| `GET /api/requests` | ประวัติเรียงใหม่ก่อน (ระบุ `?inbox=<id>` ได้) |
 | `GET /api/requests/:id` | รายละเอียดที่ปิดบังข้อมูลแล้ว |
 | `GET /api/requests/:id/export` | ดาวน์โหลดรายละเอียดที่ปิดบังแล้วเป็น JSON |
 | `DELETE /api/requests/:id` | ลบรายการที่เลือกออกจากประวัติ |
 | `PUT /api/settings/response-status` | ตั้งค่า HTTP status ตอบกลับของ inbox เพื่อจำลอง webhook failure |
-| `/hooks/:inbox-id` | รับ request แล้วตอบตาม status ที่ตั้งไว้ (ค่าเริ่มต้น 200) |
+| `/hooks/:inbox-id` | รับ request แล้วตอบตาม status ที่ตั้งไว้ของ inbox นั้น (ค่าเริ่มต้น 200) |
 
 รองรับ body แบบ JSON รวม `+json`, form-urlencoded และ request ที่ไม่มี body จำกัด 256 KiB รับไม่ผ่านจะไม่เพิ่มรายการ: JSON เสียหรือซ้อนลึกเกิน 40 ชั้นตอบ 400, body เกินขนาดตอบ 413 และชนิด body ที่ยังไม่รองรับตอบ 415 ไม่เก็บไฟล์แนบหรือ raw body ในรุ่นแรก
 

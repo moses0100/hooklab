@@ -185,3 +185,92 @@ test('configurable response status simulates webhook failures and persists acros
   await second.close();
 });
 
+test('multiple inboxes isolate requests, retention, and simulated status across restart', async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'hooklab-multi-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const database = join(folder, 'inbox.sqlite');
+  const first = await app(t, { database, retention: 2 });
+
+  assert.equal((await fetch(`${first.base}/api/inboxes`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://example.org' }, body: JSON.stringify({ name: 'x' })
+  })).status, 403);
+  assert.equal((await fetch(`${first.base}/api/inboxes`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: '   ' })
+  })).status, 400);
+
+  const created = await fetch(`${first.base}/api/inboxes`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'n8n-orders' })
+  });
+  assert.equal(created.status, 201);
+  const { inbox: secondInbox } = await created.json();
+  assert.equal(secondInbox.name, 'n8n-orders');
+
+  await fetch(`${first.base}/api/settings/response-status`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 202, inboxId: secondInbox.id })
+  });
+  for (let i = 0; i < 3; i++) {
+    const res = await fetch(secondInbox.captureUrl, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seq: i + 1 })
+    });
+    assert.equal(res.status, 202);
+  }
+  const defaultRes = await fetch(first.captureUrl, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: 'default' })
+  });
+  assert.equal(defaultRes.status, 200);
+
+  const defaultRequests = await fetch(`${first.base}/api/requests?inbox=${first.inbox.id}`).then(r => r.json());
+  const secondRequests = await fetch(`${first.base}/api/requests?inbox=${secondInbox.id}`).then(r => r.json());
+  assert.equal(defaultRequests.requests.length, 1);
+  assert.equal(secondRequests.requests.length, 2);
+
+  const switched = await fetch(`${first.base}/api/settings/active-inbox`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ inboxId: secondInbox.id })
+  });
+  assert.equal(switched.status, 200);
+  await first.close();
+
+  const restarted = await app(t, { database, retention: 2 });
+  assert.equal(restarted.activeInboxId, secondInbox.id);
+  assert.equal(restarted.responseStatus, 202);
+  assert.equal(restarted.inboxes.length, 2);
+
+  const removed = await fetch(`${restarted.base}/api/inboxes/${secondInbox.id}`, { method: 'DELETE' });
+  assert.equal(removed.status, 200);
+  const removedJson = await removed.json();
+  assert.equal(removedJson.activeInboxId, first.inbox.id);
+  assert.equal((await fetch(`${restarted.base}/api/inboxes/${first.inbox.id}`, { method: 'DELETE' })).status, 400);
+  assert.equal((await fetch(`${restarted.base}/api/inboxes/missing-id`, { method: 'DELETE' })).status, 404);
+  await restarted.close();
+});
+
+test('legacy single-inbox SQLite database migrates cleanly without losing inbox URL or requests', async t => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const folder = await mkdtemp(join(tmpdir(), 'hooklab-legacy-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const database = join(folder, 'legacy.sqlite');
+
+  const legacyDb = new DatabaseSync(database);
+  legacyDb.exec(`
+    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      method TEXT NOT NULL, received_at TEXT NOT NULL, bytes INTEGER NOT NULL,
+      kind TEXT NOT NULL, headers TEXT NOT NULL, query TEXT NOT NULL, body TEXT NOT NULL
+    );
+  `);
+  legacyDb.prepare('INSERT INTO settings(key,value) VALUES (?,?)').run('inbox', 'legacy-uuid-123');
+  legacyDb.prepare('INSERT INTO settings(key,value) VALUES (?,?)').run('response_status', '429');
+  legacyDb.prepare('INSERT INTO requests(method,received_at,bytes,kind,headers,query,body) VALUES (?,?,?,?,?,?,?)')
+    .run('POST', '2026-11-27T00:00:00.000Z', 12, 'json', '{}', '{}', '{"ok":true}');
+  legacyDb.close();
+
+  const migrated = await app(t, { database });
+  assert.equal(new URL(migrated.captureUrl).pathname, '/hooks/legacy-uuid-123');
+  assert.equal(migrated.responseStatus, 429);
+  const { requests } = await fetch(`${migrated.base}/api/requests`).then(r => r.json());
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].inboxId, 'legacy-uuid-123');
+  await migrated.close();
+});
+
