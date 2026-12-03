@@ -44,7 +44,7 @@ function renderList() {
     top.append(method,timestamp);
     const bottom=document.createElement('div');bottom.className='row-bottom';
     const id=document.createElement('span');id.className='request-id';id.textContent=`#${row.id}`;
-    const summary=document.createElement('span');summary.textContent=`${row.kind} · ${row.bytes.toLocaleString()} B`;
+    const summary=document.createElement('span');summary.textContent=`${row.responseStatus??200} · ${row.kind} · ${row.bytes.toLocaleString()} B`;
     bottom.append(id,summary);button.append(top,bottom);button.addEventListener('click',()=>select(row.id));item.append(button);fragment.append(item);
   }
   $('request-list').replaceChildren(fragment);$('list-empty').hidden=visible.length>0;
@@ -64,8 +64,11 @@ async function select(id) {
     const data=await json(`/api/requests/${id}`);
     if(selected!==id)return;
     record=data;$('welcome').hidden=true;$('detail').hidden=false;
+    const statusCode=record.responseStatus??200;
     $('detail-title').textContent=`Request #${record.id}`;
     $('detail-method').textContent=record.method;$('detail-method').className=`method method-${record.method.toLowerCase()}`;
+    $('detail-status').textContent=`${statusCode} · received`;
+    $('detail-status').classList.toggle('is-error',statusCode>=400);
     $('detail-time').textContent=new Date(record.receivedAt).toLocaleString('th-TH',{hour12:false});
     $('detail-size').textContent=`${record.bytes.toLocaleString()} bytes`;$('detail-kind').textContent=record.kind;
     renderPayload();

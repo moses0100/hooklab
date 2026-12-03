@@ -271,6 +271,54 @@ test('legacy single-inbox SQLite database migrates cleanly without losing inbox 
   const { requests } = await fetch(`${migrated.base}/api/requests`).then(r => r.json());
   assert.equal(requests.length, 1);
   assert.equal(requests[0].inboxId, 'legacy-uuid-123');
+  assert.equal(requests[0].responseStatus, 200);
+  const detail = await fetch(`${migrated.base}/api/requests/${requests[0].id}`).then(r => r.json());
+  assert.equal(detail.responseStatus, 200);
   await migrated.close();
+});
+
+test('captured requests preserve their simulated responseStatus across later setting changes and restart', async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'hooklab-req-status-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const database = join(folder, 'inbox.sqlite');
+  const first = await app(t, { database });
+
+  const okHook = await fetch(first.captureUrl, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ step: 1 })
+  });
+  assert.equal(okHook.status, 200);
+  const { id: okId } = await okHook.json();
+
+  await fetch(`${first.base}/api/settings/response-status`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 503 })
+  });
+  const failHook = await fetch(first.captureUrl, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ step: 2 })
+  });
+  assert.equal(failHook.status, 503);
+  const { id: failId } = await failHook.json();
+
+  await fetch(`${first.base}/api/settings/response-status`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 204 })
+  });
+  const emptyHook = await fetch(first.captureUrl, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ step: 3 })
+  });
+  assert.equal(emptyHook.status, 204);
+
+  await fetch(`${first.base}/api/settings/response-status`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 201 })
+  });
+  await first.close();
+
+  const restarted = await app(t, { database });
+  const { requests } = await fetch(`${restarted.base}/api/requests`).then(r => r.json());
+  assert.deepEqual(requests.map(r => r.responseStatus), [204, 503, 200]);
+
+  const failDetail = await fetch(`${restarted.base}/api/requests/${failId}`).then(r => r.json());
+  assert.equal(failDetail.responseStatus, 503);
+  const exportedOk = await fetch(`${restarted.base}/api/requests/${okId}/export`).then(r => r.json());
+  assert.equal(exportedOk.responseStatus, 200);
+  await restarted.close();
 });
 

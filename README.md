@@ -57,8 +57,8 @@ npm start
 | `POST /api/inboxes` | สร้าง inbox ใหม่แยกประวัติและสถานะตอบกลับ |
 | `DELETE /api/inboxes/:id` | ลบ inbox และประวัติภายใน (ต้องเหลืออย่างน้อย 1 inbox) |
 | `PUT /api/settings/active-inbox` | สลับและจดจำ inbox ที่กำลังดู |
-| `GET /api/requests` | ประวัติเรียงใหม่ก่อน (ระบุ `?inbox=<id>` ได้) |
-| `GET /api/requests/:id` | รายละเอียดที่ปิดบังข้อมูลแล้ว |
+| `GET /api/requests` | ประวัติเรียงใหม่ก่อน (ระบุ `?inbox=<id>` ได้) พร้อมสถานะที่ตอบกลับ |
+| `GET /api/requests/:id` | รายละเอียดที่ปิดบังข้อมูลแล้วและสถานะที่ตอบกลับ |
 | `GET /api/requests/:id/export` | ดาวน์โหลดรายละเอียดที่ปิดบังแล้วเป็น JSON |
 | `DELETE /api/requests/:id` | ลบรายการที่เลือกออกจากประวัติ |
 | `PUT /api/settings/response-status` | ตั้งค่า HTTP status ตอบกลับของ inbox เพื่อจำลอง webhook failure |

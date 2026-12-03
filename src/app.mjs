@@ -139,9 +139,9 @@ export function createApp({ database = ':memory:', retention = 200 } = {}) {
       if (targetInbox) {
         const buffer = await readBody(request);
         const parsed = parseBody(buffer, request.headers['content-type']);
-        const id = store.save({ inboxId: targetInbox.id, method: request.method, receivedAt: new Date().toISOString(), bytes: buffer.length,
-          kind: parsed.kind, headers: redact(request.headers), query: redact(paramsObject(url.searchParams)), body: parsed.value });
         const status = targetInbox.responseStatus;
+        const id = store.save({ inboxId: targetInbox.id, method: request.method, receivedAt: new Date().toISOString(), bytes: buffer.length,
+          kind: parsed.kind, responseStatus: status, headers: redact(request.headers), query: redact(paramsObject(url.searchParams)), body: parsed.value });
         if (status === 204) { response.writeHead(204); response.end(); return; }
         return json(status, { received: true, id, inboxId: targetInbox.id, simulatedStatus: status });
       }

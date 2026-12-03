@@ -19,13 +19,17 @@ export function openStore(filename, retention = 200) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       inbox_id TEXT NOT NULL DEFAULT '',
       method TEXT NOT NULL, received_at TEXT NOT NULL, bytes INTEGER NOT NULL,
-      kind TEXT NOT NULL, headers TEXT NOT NULL, query TEXT NOT NULL, body TEXT NOT NULL
+      kind TEXT NOT NULL, response_status INTEGER NOT NULL DEFAULT 200,
+      headers TEXT NOT NULL, query TEXT NOT NULL, body TEXT NOT NULL
     );
   `);
 
   const columns = db.prepare('PRAGMA table_info(requests)').all();
   if (!columns.some(column => column.name === 'inbox_id')) {
     db.exec("ALTER TABLE requests ADD COLUMN inbox_id TEXT NOT NULL DEFAULT ''");
+  }
+  if (!columns.some(column => column.name === 'response_status')) {
+    db.exec('ALTER TABLE requests ADD COLUMN response_status INTEGER NOT NULL DEFAULT 200');
   }
 
   const getSetting = db.prepare('SELECT value FROM settings WHERE key=?');
@@ -54,9 +58,9 @@ export function openStore(filename, retention = 200) {
   const updateInboxStatus = db.prepare('UPDATE inboxes SET response_status=? WHERE id=?');
   const deleteInboxRow = db.prepare('DELETE FROM inboxes WHERE id=?');
   const deleteInboxRequests = db.prepare('DELETE FROM requests WHERE inbox_id=?');
-  const insert = db.prepare('INSERT INTO requests(inbox_id,method,received_at,bytes,kind,headers,query,body) VALUES (?,?,?,?,?,?,?,?)');
+  const insert = db.prepare('INSERT INTO requests(inbox_id,method,received_at,bytes,kind,response_status,headers,query,body) VALUES (?,?,?,?,?,?,?,?,?)');
   const prune = db.prepare('DELETE FROM requests WHERE inbox_id=? AND id NOT IN (SELECT id FROM requests WHERE inbox_id=? ORDER BY id DESC LIMIT ?)');
-  const listByInbox = db.prepare('SELECT id,inbox_id AS inboxId,method,received_at AS receivedAt,bytes,kind FROM requests WHERE inbox_id=? ORDER BY id DESC');
+  const listByInbox = db.prepare('SELECT id,inbox_id AS inboxId,method,received_at AS receivedAt,bytes,kind,response_status AS responseStatus FROM requests WHERE inbox_id=? ORDER BY id DESC');
   const removeRow = db.prepare('DELETE FROM requests WHERE id=?');
 
   function getActiveInbox() {
@@ -106,9 +110,10 @@ export function openStore(filename, retention = 200) {
     },
     save(record) {
       const inboxId = record.inboxId ?? getActiveInbox().id;
+      const responseStatus = Number.isInteger(record.responseStatus) ? record.responseStatus : 200;
       db.exec('BEGIN');
       try {
-        const result = insert.run(inboxId, record.method, record.receivedAt, record.bytes, record.kind,
+        const result = insert.run(inboxId, record.method, record.receivedAt, record.bytes, record.kind, responseStatus,
           JSON.stringify(record.headers), JSON.stringify(record.query), JSON.stringify(record.body));
         prune.run(inboxId, inboxId, retention);
         db.exec('COMMIT');
@@ -119,7 +124,7 @@ export function openStore(filename, retention = 200) {
     get(id) {
       const row = db.prepare('SELECT * FROM requests WHERE id=?').get(id);
       return row ? { id: row.id, inboxId: row.inbox_id, method: row.method, receivedAt: row.received_at, bytes: row.bytes,
-        kind: row.kind, headers: JSON.parse(row.headers), query: JSON.parse(row.query), body: JSON.parse(row.body) } : null;
+        kind: row.kind, responseStatus: row.response_status, headers: JSON.parse(row.headers), query: JSON.parse(row.query), body: JSON.parse(row.body) } : null;
     },
     remove(id) { return removeRow.run(id).changes > 0; },
     close() { db.close(); }
