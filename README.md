@@ -58,6 +58,7 @@ npm start
 | `DELETE /api/inboxes/:id` | ลบ inbox และประวัติภายใน (ต้องเหลืออย่างน้อย 1 inbox) |
 | `PUT /api/settings/active-inbox` | สลับและจดจำ inbox ที่กำลังดู |
 | `GET /api/requests` | ประวัติเรียงใหม่ก่อน (ระบุ `?inbox=<id>` ได้) พร้อมสถานะที่ตอบกลับ |
+| `DELETE /api/requests` | ล้างประวัติทั้งหมดของ inbox ที่เลือก (ระบุ `?inbox=<id>` ได้) โดยคง URL และการตั้งค่าเดิม |
 | `GET /api/requests/:id` | รายละเอียดที่ปิดบังข้อมูลแล้วและสถานะที่ตอบกลับ |
 | `GET /api/requests/:id/export` | ดาวน์โหลดรายละเอียดที่ปิดบังแล้วเป็น JSON |
 | `DELETE /api/requests/:id` | ลบรายการที่เลือกออกจากประวัติ |

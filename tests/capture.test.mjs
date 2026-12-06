@@ -322,3 +322,68 @@ test('captured requests preserve their simulated responseStatus across later set
   await restarted.close();
 });
 
+test('clearing inbox requests removes only target inbox history and preserves URL, settings, and persistence', async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'hooklab-clear-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const database = join(folder, 'inbox.sqlite');
+  const first = await app(t, { database });
+
+  const created = await fetch(`${first.base}/api/inboxes`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'n8n-staging' })
+  });
+  assert.equal(created.status, 201);
+  const { inbox: staging } = await created.json();
+
+  await fetch(`${first.base}/api/settings/response-status`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 202, inboxId: staging.id })
+  });
+
+  const firstId = (await fetch(first.captureUrl, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ inbox: 'default' })
+  }).then(r => r.json())).id;
+  for (let i = 0; i < 2; i++) {
+    const res = await fetch(staging.captureUrl, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seq: i + 1 })
+    });
+    assert.equal(res.status, 202);
+  }
+
+  assert.equal((await fetch(`${first.base}/api/requests?inbox=${staging.id}`, {
+    method: 'DELETE', headers: { Origin: 'https://example.org' }
+  })).status, 403);
+  assert.equal((await fetch(`${first.base}/api/requests?inbox=missing-inbox`, { method: 'DELETE' })).status, 404);
+
+  const cleared = await fetch(`${first.base}/api/requests?inbox=${staging.id}`, { method: 'DELETE' });
+  assert.equal(cleared.status, 200);
+  assert.deepEqual(await cleared.json(), { deleted: 2, inboxId: staging.id });
+
+  const stagingAfterClear = await fetch(`${first.base}/api/requests?inbox=${staging.id}`).then(r => r.json());
+  assert.deepEqual(stagingAfterClear.requests, []);
+
+  const clearedAgain = await fetch(`${first.base}/api/requests?inbox=${staging.id}`, { method: 'DELETE' });
+  assert.equal(clearedAgain.status, 200);
+  assert.deepEqual(await clearedAgain.json(), { deleted: 0, inboxId: staging.id });
+
+  const defaultAfterClear = await fetch(`${first.base}/api/requests?inbox=${first.inbox.id}`).then(r => r.json());
+  assert.deepEqual(defaultAfterClear.requests.map(r => r.id), [firstId]);
+
+  const defaultCleared = await fetch(`${first.base}/api/requests`, { method: 'DELETE' });
+  assert.equal(defaultCleared.status, 200);
+  assert.deepEqual(await defaultCleared.json(), { deleted: 1, inboxId: first.inbox.id });
+  await first.close();
+
+  const restarted = await app(t, { database });
+  const stagingInbox = restarted.inboxes.find(item => item.id === staging.id);
+  assert.equal(new URL(stagingInbox.captureUrl).pathname, new URL(staging.captureUrl).pathname);
+  assert.equal(stagingInbox.responseStatus, 202);
+  assert.deepEqual((await fetch(`${restarted.base}/api/requests?inbox=${staging.id}`).then(r => r.json())).requests, []);
+  assert.deepEqual((await fetch(`${restarted.base}/api/requests?inbox=${first.inbox.id}`).then(r => r.json())).requests, []);
+
+  const afterClearCapture = await fetch(stagingInbox.captureUrl, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ after: true })
+  });
+  assert.equal(afterClearCapture.status, 202);
+  assert.equal((await fetch(`${restarted.base}/api/requests?inbox=${staging.id}`).then(r => r.json())).requests.length, 1);
+  await restarted.close();
+});
+

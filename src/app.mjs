@@ -104,10 +104,14 @@ export function createApp({ database = ':memory:', retention = 200 } = {}) {
         if (updatedStatus === null) return json(404, { error: 'ไม่พบ inbox นี้' });
         return json(200, { responseStatus: updatedStatus });
       }
-      if (url.pathname === '/api/requests' && request.method === 'GET') {
+      if (url.pathname === '/api/requests' && (request.method === 'GET' || request.method === 'DELETE')) {
         const requestedInboxId = url.searchParams.get('inbox');
         const target = requestedInboxId ? store.getInbox(requestedInboxId) : store.getActiveInbox();
         if (!target) return json(404, { error: 'ไม่พบ inbox นี้' });
+        if (request.method === 'DELETE') {
+          const deleted = store.clearRequests(target.id);
+          return json(200, { deleted, inboxId: target.id });
+        }
         return json(200, { requests: store.list(target.id) });
       }
       const detail = url.pathname.match(/^\/api\/requests\/([1-9]\d*)$/);

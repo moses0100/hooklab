@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-let info; let inboxes = []; let currentInbox = null; let rows = []; let selected = null; let record = null; let tab = 'body'; let loading = false; let demoBusy = false; let deleteBusy = false; let inboxBusy = false; let lastSignature = ''; let messageTimer;
+let info; let inboxes = []; let currentInbox = null; let rows = []; let selected = null; let record = null; let tab = 'body'; let loading = false; let demoBusy = false; let deleteBusy = false; let clearBusy = false; let inboxBusy = false; let lastSignature = ''; let messageTimer;
 const time = value => new Date(value).toLocaleTimeString('th-TH', { hour12:false });
 function notify(text) { $('message').textContent=text; $('message').hidden=false; clearTimeout(messageTimer); messageTimer=setTimeout(()=>$('message').hidden=true,3500); }
 function fail(error) { $('error').textContent=error.message ?? 'เชื่อมต่อไม่ได้'; $('error').hidden=false; }
@@ -33,6 +33,8 @@ function renderList() {
   const search=$('search').value.trim().replace(/^#/,'').toLowerCase();
   const visible=rows.filter(row=>`${row.method} ${row.id}`.toLowerCase().includes(search));
   $('request-count').textContent=rows.length;
+  $('clear-requests').hidden=rows.length===0;
+  $('clear-requests').disabled=clearBusy||rows.length===0;
   const fragment=document.createDocumentFragment();
   for(const row of visible) {
     const item=document.createElement('li'); const button=document.createElement('button');
@@ -117,6 +119,18 @@ async function deleteSelected() {
   }catch(error){fail(error);}
   finally{deleteBusy=false;$('delete-request').disabled=false;}
 }
+async function clearInboxRequests() {
+  if(!currentInbox||rows.length===0||clearBusy)return;
+  const target=currentInbox;
+  if(!window.confirm(`ล้างประวัติทั้ง ${rows.length} รายการใน inbox "${target.name}" ใช่ไหม?`))return;
+  clearBusy=true;renderList();$('error').hidden=true;
+  try {
+    const result=await json(`/api/requests?inbox=${encodeURIComponent(target.id)}`,{method:'DELETE'});
+    if(currentInbox?.id===target.id){selected=null;record=null;lastSignature='';$('detail').hidden=true;$('welcome').hidden=false;}
+    clearBusy=false;await refresh();
+    notify(result.deleted>0?`ล้างประวัติ ${result.deleted} รายการแล้ว`:'ไม่มีรายการในประวัติแล้ว');
+  }catch(error){clearBusy=false;renderList();fail(error);}
+}
 $('copy-url').addEventListener('click',()=>currentInbox&&copy(currentInbox.captureUrl,'คัดลอก URL แล้ว'));
 $('inbox-select').addEventListener('change',async()=>{
   const nextId=$('inbox-select').value;
@@ -169,6 +183,7 @@ $('response-status').addEventListener('change',async()=>{
 });
 $('copy-payload').addEventListener('click',()=>record&&copy(JSON.stringify(record[tab],null,2),'คัดลอกข้อมูลแล้ว'));
 $('delete-request').addEventListener('click',()=>void deleteSelected());
+$('clear-requests').addEventListener('click',()=>void clearInboxRequests());
 $('search').addEventListener('input',renderList);$('refresh').addEventListener('click',()=>{ $('error').hidden=true;void refresh(); });
 for(const button of document.querySelectorAll('[data-tab]'))button.addEventListener('click',()=>{tab=button.dataset.tab;renderPayload();});
 $('send-demo').addEventListener('click',async()=>{

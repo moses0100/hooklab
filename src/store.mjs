@@ -127,6 +127,7 @@ export function openStore(filename, retention = 200) {
         kind: row.kind, responseStatus: row.response_status, headers: JSON.parse(row.headers), query: JSON.parse(row.query), body: JSON.parse(row.body) } : null;
     },
     remove(id) { return removeRow.run(id).changes > 0; },
+    clearRequests(inboxId = getActiveInbox().id) { return Number(deleteInboxRequests.run(inboxId).changes); },
     close() { db.close(); }
   };
 }
