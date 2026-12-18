@@ -143,7 +143,9 @@ export function createApp({ database = ':memory:', retention = 200 } = {}) {
       if (targetInbox) {
         const buffer = await readBody(request);
         const parsed = parseBody(buffer, request.headers['content-type']);
-        const status = targetInbox.responseStatus;
+        const currentInbox = store.getInbox(targetInbox.id);
+        if (!currentInbox) return json(404, { error: 'ไม่พบ inbox นี้' });
+        const status = currentInbox.responseStatus;
         const id = store.save({ inboxId: targetInbox.id, method: request.method, receivedAt: new Date().toISOString(), bytes: buffer.length,
           kind: parsed.kind, responseStatus: status, headers: redact(request.headers), query: redact(paramsObject(url.searchParams)), body: parsed.value });
         if (status === 204) { response.writeHead(204); response.end(); return; }

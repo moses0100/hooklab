@@ -387,3 +387,23 @@ test('clearing inbox requests removes only target inbox history and preserves UR
   await restarted.close();
 });
 
+
+test('a webhook cannot be saved after its inbox is deleted while receiving the body', async t => {
+  const { server, base } = await app(t);
+  const created = await fetch(base + '/api/inboxes', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'temporary' })
+  }).then(r => r.json());
+  const inbox = created.inbox;
+  const started = once(server, 'request');
+  const req = request(inbox.captureUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+  const response = once(req, 'response');
+  req.write('{"event":');
+  await started;
+  const deleted = await fetch(base + '/api/inboxes/' + inbox.id, { method: 'DELETE' });
+  assert.equal(deleted.status, 200);
+  req.end('"hello"}');
+  const [res] = await response;
+  res.resume();
+  assert.equal(res.statusCode, 404);
+  assert.equal((await fetch(base + '/api/requests?inbox=' + inbox.id)).status, 404);
+});
