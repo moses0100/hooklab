@@ -407,3 +407,13 @@ test('a webhook cannot be saved after its inbox is deleted while receiving the b
   assert.equal(res.statusCode, 404);
   assert.equal((await fetch(base + '/api/requests?inbox=' + inbox.id)).status, 404);
 });
+test('form fields with many repeated values retain their order', async t => {
+  const { base, captureUrl } = await app(t);
+  const form = new URLSearchParams();
+  for (let i = 0; i < 2000; i++) form.append('item', String(i));
+  const response = await fetch(captureUrl, { method: 'POST', body: form });
+  assert.equal(response.status, 200);
+  const { id } = await response.json();
+  const stored = await fetch(base + '/api/requests/' + id).then(r => r.json());
+  assert.deepEqual(stored.body.item, Array.from({ length: 2000 }, (_, i) => String(i)));
+});

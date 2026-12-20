@@ -17,7 +17,11 @@ export function redact(value, depth = 0) {
 
 export function paramsObject(params) {
   const result = new Map();
-  for (const [key, value] of params) result.set(key, [...(result.get(key) ?? []), value]);
+  for (const [key, value] of params) {
+    const values = result.get(key);
+    if (values) values.push(value);
+    else result.set(key, [value]);
+  }
   return Object.fromEntries([...result].map(([key, values]) => [key, values.length === 1 ? values[0] : values]));
 }
 
