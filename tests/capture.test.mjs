@@ -417,3 +417,14 @@ test('form fields with many repeated values retain their order', async t => {
   const stored = await fetch(base + '/api/requests/' + id).then(r => r.json());
   assert.deepEqual(stored.body.item, Array.from({ length: 2000 }, (_, i) => String(i)));
 });
+test('invalid UTF-8 in structured bodies is rejected without saving', async t => {
+  const { base, captureUrl } = await app(t);
+  for (const type of ['application/json', 'application/x-www-form-urlencoded']) {
+    const response = await fetch(captureUrl, {
+      method: 'POST', headers: { 'Content-Type': type },
+      body: Buffer.from([0x22, 0xc3, 0x28, 0x22])
+    });
+    assert.equal(response.status, 400);
+  }
+  assert.deepEqual((await fetch(base + '/api/requests').then(r => r.json())).requests, []);
+});

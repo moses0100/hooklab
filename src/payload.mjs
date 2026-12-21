@@ -45,7 +45,9 @@ export function readBody(request, limit = 262144) {
 export function parseBody(buffer, contentType = '') {
   if (buffer.length === 0) return { kind: 'empty', value: null };
   const type = contentType.split(';')[0].trim().toLowerCase();
-  const text = buffer.toString('utf8');
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(buffer); }
+  catch { throw new RequestError(400, 'body ต้องเป็น UTF-8 ที่ถูกต้อง'); }
   if (type === 'application/json' || type.endsWith('+json')) {
     let value;
     try { value = JSON.parse(text); }
