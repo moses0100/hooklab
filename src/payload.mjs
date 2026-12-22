@@ -55,6 +55,8 @@ export function parseBody(buffer, contentType = '') {
     return { kind: 'json', value: redact(value) };
   }
   if (type === 'application/x-www-form-urlencoded') {
+    try { decodeURIComponent(text); }
+    catch { throw new RequestError(400, 'form มี percent-encoding หรือ UTF-8 ไม่ถูกต้อง'); }
     return { kind: 'form', value: redact(paramsObject(new URLSearchParams(text))) };
   }
   // Structured input lets us mask known secret fields before anything reaches disk.

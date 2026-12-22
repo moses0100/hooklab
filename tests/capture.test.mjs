@@ -428,3 +428,21 @@ test('invalid UTF-8 in structured bodies is rejected without saving', async t =>
   }
   assert.deepEqual((await fetch(base + '/api/requests').then(r => r.json())).requests, []);
 });
+test('invalid percent encoding in forms is rejected without saving', async t => {
+  const { base, captureUrl } = await app(t);
+  for (const body of ['name=%C3%28', 'name=%FF', 'name=100%']) {
+    const response = await fetch(captureUrl, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body
+    });
+    assert.equal(response.status, 400);
+  }
+  assert.deepEqual((await fetch(base + '/api/requests').then(r => r.json())).requests, []);
+  const valid = await fetch(captureUrl, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'name=%E0%B8%81&note=100%25+done'
+  });
+  assert.equal(valid.status, 200);
+  const { id } = await valid.json();
+  const stored = await fetch(base + '/api/requests/' + id).then(r => r.json());
+  assert.deepEqual(stored.body, { name: 'ก', note: '100% done' });
+});
