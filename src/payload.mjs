@@ -26,6 +26,12 @@ export function paramsObject(params) {
 }
 
 export function readBody(request, limit = 262144) {
+  const encoding = request.headers['content-encoding']?.trim().toLowerCase();
+  if (encoding && encoding !== 'identity') {
+    request.on('error', () => {});
+    request.resume();
+    return Promise.reject(new RequestError(415, 'ยังไม่รองรับ Content-Encoding ที่บีบอัด'));
+  }
   return new Promise((resolve, reject) => {
     const chunks = []; let size = 0; let oversized = false;
     request.on('data', chunk => {

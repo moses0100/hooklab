@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -445,4 +446,17 @@ test('invalid percent encoding in forms is rejected without saving', async t => 
   const { id } = await valid.json();
   const stored = await fetch(base + '/api/requests/' + id).then(r => r.json());
   assert.deepEqual(stored.body, { name: 'ก', note: '100% done' });
+});
+test('unsupported content encodings are rejected without saving', async t => {
+  const { base, captureUrl } = await app(t);
+  const compressed = gzipSync(Buffer.from('{"event":"created"}'));
+  const response = await fetch(captureUrl, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' }, body: compressed
+  });
+  assert.equal(response.status, 415);
+  assert.deepEqual((await fetch(base + '/api/requests').then(r => r.json())).requests, []);
+  const identity = await fetch(captureUrl, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'identity' }, body: '{"event":"created"}'
+  });
+  assert.equal(identity.status, 200);
 });
