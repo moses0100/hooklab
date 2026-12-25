@@ -32,7 +32,7 @@ function renderInboxes() {
 function renderList() {
   const search=$('search').value.trim().replace(/^#/,'').toLowerCase();
   const visible=rows.filter(row=>`${row.method} ${row.id}`.toLowerCase().includes(search));
-  $('request-count').textContent=rows.length;
+  $('request-count').textContent=search?`${visible.length} / ${rows.length}` : String(rows.length);
   $('clear-requests').hidden=rows.length===0;
   $('clear-requests').disabled=clearBusy||rows.length===0;
   const fragment=document.createDocumentFragment();
