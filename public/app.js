@@ -30,8 +30,8 @@ function renderInboxes() {
   $('curl-example').textContent=`curl -X POST '${currentInbox.captureUrl}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"event":"hello","source":"n8n"}'`;
 }
 function renderList() {
-  const search=$('search').value.trim().replace(/^#/,'').toLowerCase();
-  const visible=rows.filter(row=>`${row.method} ${row.id}`.toLowerCase().includes(search));
+  const search=$('search').value.trim().toLowerCase();
+  const visible=rows.filter(row=>search.startsWith('#')?String(row.id)===search.slice(1):`${row.method} ${row.id}`.toLowerCase().includes(search));
   $('request-count').textContent=search?`${visible.length} / ${rows.length}` : String(rows.length);
   $('clear-requests').hidden=rows.length===0;
   $('clear-requests').disabled=clearBusy||rows.length===0;

@@ -42,7 +42,7 @@ npm start
 2. ใน n8n เพิ่ม **HTTP Request** ตั้ง method เป็น `POST` และวาง URL
 3. เปิด Send Body เลือก JSON แล้วใส่ `{"event":"hello","source":"n8n"}`
 4. Execute node แล้วกลับมาดูรายการใน HookLab ซึ่งโหลดประวัติใหม่ทุก 2 วินาทีเมื่อเปิดแท็บอยู่
-5. เลือก Body, Headers หรือ Query เพื่อตรวจข้อมูล ค้นหาตาม method หรือเลข request ได้
+5. เลือก Body, Headers หรือ Query เพื่อตรวจข้อมูล ค้นหาตาม method หรือเลข request ได้ ใช้ # ตามด้วยเลขเพื่อค้นหา ID ตรงตัว เช่น #12
 
 ขั้นตอนนี้สำหรับ n8n ที่รันบนเครื่องเดียวกันตามปกติ `127.0.0.1` จาก Docker หรือเครื่องอื่นหมายถึงคนละ network context; รุ่นนี้ยังไม่มีการตั้งค่าให้ container หรือ n8n Cloud เข้าถึง inbox
 
