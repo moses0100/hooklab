@@ -58,7 +58,11 @@ function renderPayload() {
   $('export-request').href=`/api/requests/${record.id}/export`;
   $('payload-label').textContent=tab==='body'?record.kind.toUpperCase():'JSON';
   $('payload').setAttribute('aria-labelledby',`tab-${tab}`);
-  for(const button of document.querySelectorAll('[data-tab]'))button.setAttribute('aria-selected',String(button.dataset.tab===tab));
+  for(const button of document.querySelectorAll('[data-tab]')){
+    const active=button.dataset.tab===tab;
+    button.setAttribute('aria-selected',String(active));
+    button.tabIndex=active?0:-1;
+  }
 }
 async function select(id) {
   selected=id;renderList();$('error').hidden=true;
@@ -185,7 +189,25 @@ $('copy-payload').addEventListener('click',()=>record&&copy(JSON.stringify(recor
 $('delete-request').addEventListener('click',()=>void deleteSelected());
 $('clear-requests').addEventListener('click',()=>void clearInboxRequests());
 $('search').addEventListener('input',renderList);$('refresh').addEventListener('click',()=>{ $('error').hidden=true;void refresh(); });
-for(const button of document.querySelectorAll('[data-tab]'))button.addEventListener('click',()=>{tab=button.dataset.tab;renderPayload();});
+const payloadTabs=[...document.querySelectorAll('[data-tab]')];
+function activateTab(button) {
+  tab=button.dataset.tab;
+  renderPayload();
+}
+for(const [index,button] of payloadTabs.entries()) {
+  button.addEventListener('click',()=>activateTab(button));
+  button.addEventListener('keydown',event=>{
+    let next;
+    if(event.key==='ArrowRight')next=(index+1)%payloadTabs.length;
+    else if(event.key==='ArrowLeft')next=(index-1+payloadTabs.length)%payloadTabs.length;
+    else if(event.key==='Home')next=0;
+    else if(event.key==='End')next=payloadTabs.length-1;
+    else return;
+    event.preventDefault();
+    activateTab(payloadTabs[next]);
+    payloadTabs[next].focus();
+  });
+}
 $('send-demo').addEventListener('click',async()=>{
   if(!currentInbox||demoBusy)return;demoBusy=true;$('send-demo').disabled=true;$('send-demo').textContent='กำลังส่ง…';$('error').hidden=true;
   try{const response=await fetch(currentInbox.captureUrl,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Api-Key':'demo-key-not-a-real-secret'},body:JSON.stringify({event:'order.created',source:'hooklab-demo',order:{id:'DEMO-001',total:399,currency:'THB'},customer:{name:'Demo User',access_token:'example-token'}})});const result=response.status===204?null:await response.json().catch(()=>null);await refresh();if(result?.id)await select(result.id);notify(`รับตัวอย่างแล้ว · HTTP ${response.status}${result?.id?` · request #${result.id}`:''}`);}
