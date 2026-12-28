@@ -213,6 +213,7 @@ $('send-demo').addEventListener('click',async()=>{
   try{const response=await fetch(currentInbox.captureUrl,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Api-Key':'demo-key-not-a-real-secret'},body:JSON.stringify({event:'order.created',source:'hooklab-demo',order:{id:'DEMO-001',total:399,currency:'THB'},customer:{name:'Demo User',access_token:'example-token'}})});const result=response.status===204?null:await response.json().catch(()=>null);await refresh();if(result?.id)await select(result.id);notify(`รับตัวอย่างแล้ว · HTTP ${response.status}${result?.id?` · request #${result.id}`:''}`);}
   catch(error){fail(error);}finally{demoBusy=false;$('send-demo').disabled=false;$('send-demo').textContent='↗ ส่งตัวอย่าง';}
 });
-void refresh();setInterval(()=>{if(!document.hidden)void refresh();},2000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});
+void refresh();setInterval(()=>{if(!document.hidden&&$('auto-refresh').checked)void refresh();},2000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('auto-refresh').checked)void refresh();});
+$('auto-refresh').addEventListener('change',()=>{if($('auto-refresh').checked)void refresh();});
 
