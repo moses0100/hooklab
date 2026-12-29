@@ -31,8 +31,12 @@ function renderInboxes() {
 }
 function renderList() {
   const search=$('search').value.trim().toLowerCase();
-  const visible=rows.filter(row=>search.startsWith('#')?String(row.id)===search.slice(1):`${row.method} ${row.id}`.toLowerCase().includes(search));
-  $('request-count').textContent=search?`${visible.length} / ${rows.length}` : String(rows.length);
+  const status=$('status-filter').value;
+  const visible=rows.filter(row=>{
+    const matchesSearch=search.startsWith('#')?String(row.id)===search.slice(1):`${row.method} ${row.id}`.toLowerCase().includes(search);
+    return matchesSearch&&(!status||String(row.responseStatus??200).startsWith(status));
+  });
+  $('request-count').textContent=search||status?`${visible.length} / ${rows.length}` : String(rows.length);
   $('clear-requests').hidden=rows.length===0;
   $('clear-requests').disabled=clearBusy||rows.length===0;
   const fragment=document.createDocumentFragment();
@@ -50,7 +54,7 @@ function renderList() {
     bottom.append(id,summary);button.append(top,bottom);button.addEventListener('click',()=>select(row.id));item.append(button);fragment.append(item);
   }
   $('request-list').replaceChildren(fragment);$('list-empty').hidden=visible.length>0;
-  $('list-empty').textContent=search?'ไม่พบรายการที่ตรงกับคำค้น':'ยังไม่มี request เข้ามา';
+  $('list-empty').textContent=search||status?'ไม่พบรายการที่ตรงกับตัวกรอง':'ยังไม่มี request เข้ามา';
 }
 function renderPayload() {
   if(!record)return;
@@ -188,6 +192,7 @@ $('response-status').addEventListener('change',async()=>{
 $('copy-payload').addEventListener('click',()=>record&&copy(JSON.stringify(record[tab],null,2),'คัดลอกข้อมูลแล้ว'));
 $('delete-request').addEventListener('click',()=>void deleteSelected());
 $('clear-requests').addEventListener('click',()=>void clearInboxRequests());
+$('status-filter').addEventListener('change',renderList);
 $('search').addEventListener('input',renderList);$('refresh').addEventListener('click',()=>{ $('error').hidden=true;void refresh(); });
 const payloadTabs=[...document.querySelectorAll('[data-tab]')];
 function activateTab(button) {

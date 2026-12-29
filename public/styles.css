@@ -14,3 +14,5 @@ main{max-width:1260px;margin:auto;padding:34px 24px 20px}.intro{display:flex;ali
 
 
 .auto-refresh{display:flex;align-items:center;gap:6px;padding:0 18px 12px;font-size:11px;color:var(--muted)}.auto-refresh input{accent-color:var(--accent);margin:0}
+
+.status-filter{display:flex;align-items:center;gap:8px;padding:0 18px 10px;font-size:11px;color:var(--muted)}.status-filter select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:5px;padding:4px 8px}
