@@ -36,6 +36,7 @@ function renderList() {
     const matchesSearch=search.startsWith('#')?String(row.id)===search.slice(1):`${row.method} ${row.id}`.toLowerCase().includes(search);
     return matchesSearch&&(!status||String(row.responseStatus??200).startsWith(status));
   });
+  if($('sort-order').value==='oldest')visible.reverse();
   $('request-count').textContent=search||status?`${visible.length} / ${rows.length}` : String(rows.length);
   $('clear-requests').hidden=rows.length===0;
   $('clear-requests').disabled=clearBusy||rows.length===0;
@@ -193,6 +194,7 @@ $('copy-payload').addEventListener('click',()=>record&&copy(JSON.stringify(recor
 $('delete-request').addEventListener('click',()=>void deleteSelected());
 $('clear-requests').addEventListener('click',()=>void clearInboxRequests());
 $('status-filter').addEventListener('change',renderList);
+$('sort-order').addEventListener('change',renderList);
 $('search').addEventListener('input',renderList);$('refresh').addEventListener('click',()=>{ $('error').hidden=true;void refresh(); });
 const payloadTabs=[...document.querySelectorAll('[data-tab]')];
 function activateTab(button) {
