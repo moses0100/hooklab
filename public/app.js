@@ -30,6 +30,7 @@ function renderInboxes() {
   $('curl-example').textContent=`curl -X POST '${currentInbox.captureUrl}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"event":"hello","source":"n8n"}'`;
 }
 function renderList() {
+  const focusedId=document.activeElement?.closest('.request-row')?.dataset.requestId;
   const search=$('search').value.trim().toLowerCase();
   const status=$('status-filter').value;
   const visible=rows.filter(row=>{
@@ -43,7 +44,7 @@ function renderList() {
   const fragment=document.createDocumentFragment();
   for(const row of visible) {
     const item=document.createElement('li'); const button=document.createElement('button');
-    button.type='button'; button.className='request-row'; button.setAttribute('aria-pressed',String(row.id===selected));
+    button.type='button'; button.className='request-row'; button.dataset.requestId=String(row.id); button.setAttribute('aria-pressed',String(row.id===selected));
     button.setAttribute('aria-label',`${row.method} request ${row.id} เวลา ${time(row.receivedAt)}`);
     const top=document.createElement('div');top.className='row-top';
     const method=document.createElement('span');method.className=`method method-${row.method.toLowerCase()}`;method.textContent=row.method;
@@ -54,7 +55,9 @@ function renderList() {
     const summary=document.createElement('span');summary.textContent=`${row.responseStatus??200} · ${row.kind} · ${row.bytes.toLocaleString()} B`;
     bottom.append(id,summary);button.append(top,bottom);button.addEventListener('click',()=>select(row.id));item.append(button);fragment.append(item);
   }
-  $('request-list').replaceChildren(fragment);$('list-empty').hidden=visible.length>0;
+  $('request-list').replaceChildren(fragment);
+  if(focusedId)$('request-list').querySelector(`[data-request-id="${focusedId}"]`)?.focus({preventScroll:true});
+  $('list-empty').hidden=visible.length>0;
   $('list-empty').textContent=search||status?'ไม่พบรายการที่ตรงกับตัวกรอง':'ยังไม่มี request เข้ามา';
 }
 function renderPayload() {
@@ -70,7 +73,9 @@ function renderPayload() {
   }
 }
 async function select(id) {
-  selected=id;renderList();$('error').hidden=true;
+  selected=id;
+  for(const button of $('request-list').querySelectorAll('.request-row'))button.setAttribute('aria-pressed',String(button.dataset.requestId===String(id)));
+  $('error').hidden=true;
   try {
     const data=await json(`/api/requests/${id}`);
     if(selected!==id)return;
