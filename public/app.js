@@ -222,7 +222,17 @@ for(const [index,button] of payloadTabs.entries()) {
 }
 $('send-demo').addEventListener('click',async()=>{
   if(!currentInbox||demoBusy)return;demoBusy=true;$('send-demo').disabled=true;$('send-demo').textContent='กำลังส่ง…';$('error').hidden=true;
-  try{const response=await fetch(currentInbox.captureUrl,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Api-Key':'demo-key-not-a-real-secret'},body:JSON.stringify({event:'order.created',source:'hooklab-demo',order:{id:'DEMO-001',total:399,currency:'THB'},customer:{name:'Demo User',access_token:'example-token'}})});const result=response.status===204?null:await response.json().catch(()=>null);await refresh();if(result?.id)await select(result.id);notify(`รับตัวอย่างแล้ว · HTTP ${response.status}${result?.id?` · request #${result.id}`:''}`);}
+  try{
+    const response=await fetch(currentInbox.captureUrl,{
+      method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Api-Key':'demo-key-not-a-real-secret'},
+      body:JSON.stringify({event:'order.created',source:'hooklab-demo',order:{id:'DEMO-001',total:399,currency:'THB'},customer:{name:'Demo User',access_token:'example-token'}})
+    });
+    const result=response.status===204?null:await response.json().catch(()=>null);
+    if(response.status!==204&&!result?.received)throw new Error(result?.error??`ส่งตัวอย่างไม่สำเร็จ · HTTP ${response.status}`);
+    await refresh();
+    if(result?.id)await select(result.id);
+    notify(`รับตัวอย่างแล้ว · HTTP ${response.status}${result?.id?` · request #${result.id}`:''}`);
+  }
   catch(error){fail(error);}finally{demoBusy=false;$('send-demo').disabled=false;$('send-demo').textContent='↗ ส่งตัวอย่าง';}
 });
 void refresh();setInterval(()=>{if(!document.hidden&&$('auto-refresh').checked)void refresh();},2000);
