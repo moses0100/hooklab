@@ -1,6 +1,13 @@
 const $ = id => document.getElementById(id);
 let info; let inboxes = []; let currentInbox = null; let rows = []; let selected = null; let record = null; let tab = 'body'; let loading = false; let demoBusy = false; let deleteBusy = false; let clearBusy = false; let inboxBusy = false; let lastSignature = ''; let messageTimer;
 const time = value => new Date(value).toLocaleTimeString('th-TH', { hour12:false });
+function rowTime(value,now=new Date()) {
+  const date=new Date(value);
+  if(date.toDateString()===now.toDateString())return time(value);
+  const options={day:'numeric',month:'short'};
+  if(date.getFullYear()!==now.getFullYear())options.year='numeric';
+  return `${date.toLocaleDateString('th-TH',options)} · ${time(value)}`;
+}
 function notify(text) { $('message').textContent=text; $('message').hidden=false; clearTimeout(messageTimer); messageTimer=setTimeout(()=>$('message').hidden=true,3500); }
 function fail(error) { $('error').textContent=error.message ?? 'เชื่อมต่อไม่ได้'; $('error').hidden=false; }
 async function json(url,options) {
@@ -45,10 +52,10 @@ function renderList() {
   for(const row of visible) {
     const item=document.createElement('li'); const button=document.createElement('button');
     button.type='button'; button.className='request-row'; button.dataset.requestId=String(row.id); button.setAttribute('aria-pressed',String(row.id===selected));
-    button.setAttribute('aria-label',`${row.method} request ${row.id} เวลา ${time(row.receivedAt)}`);
+    button.setAttribute('aria-label',`${row.method} request ${row.id} เวลา ${new Date(row.receivedAt).toLocaleString('th-TH',{hour12:false})}`);
     const top=document.createElement('div');top.className='row-top';
     const method=document.createElement('span');method.className=`method method-${row.method.toLowerCase()}`;method.textContent=row.method;
-    const timestamp=document.createElement('span');timestamp.className='row-time';timestamp.textContent=time(row.receivedAt);
+    const timestamp=document.createElement('span');timestamp.className='row-time';timestamp.textContent=rowTime(row.receivedAt);timestamp.title=new Date(row.receivedAt).toLocaleString('th-TH',{hour12:false});
     top.append(method,timestamp);
     const bottom=document.createElement('div');bottom.className='row-bottom';
     const id=document.createElement('span');id.className='request-id';id.textContent=`#${row.id}`;
